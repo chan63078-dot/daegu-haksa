@@ -160,7 +160,10 @@
       const days = pats ? pats[Math.floor(diffDays(d, week0) / 7) % pats.length] : c.days;
       if (days.includes(dow(d)) && !HOLIDAYS[d] && !off.has(d)) out.push(d);
     }
-    return out;
+    // 비고 "휴강: 05/03 / 보강: 04/30" → 보강일은 요일과 상관없이 회차에 넣음
+    const mk = String(c.note || '').match(/보강\s*:\s*([\d\/,\s~]+)/);
+    if (mk) offDates('휴강: ' + mk[1].trim(), c.startDate).forEach(d => { if (!out.includes(d)) out.push(d); });
+    return out.sort();
   }
 
   window.U = { HOLIDAYS, offDates, weekPatterns, sessions, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
