@@ -86,6 +86,18 @@ Deno.serve(async req => {
     const from = isDay(body.from) ? body.from : kstDate(new Date(Date.now() - days * 86400e3).toISOString());
     const recs = await listRecordings(token, from, to);
 
+    // 점검용: 녹화 암호를 읽을 수 있는지(값은 안 보여 줌)
+    if (body.probe) {
+      const m = recs.find(x => x.share_url);
+      if (!m) return reply(200, { probe: 'no recording' });
+      const out: Record<string, unknown> = {};
+      for (const p of [`/meetings/${enc(m.uuid)}/recordings`, `/meetings/${m.id}/recordings`, `/meetings/${enc(m.uuid)}/recordings/settings`]) {
+        out[p.replace(/\/meetings\/[^/]+/, '/meetings/{' + (p.includes(String(m.id) + '/') ? 'id' : 'uuid') + '}')] =
+          await zget(token, p).then(j => ({ keys: Object.keys(j), hasPassword: !!j.password })).catch(e => String(e.message));
+      }
+      return reply(200, out);
+    }
+
     // 한 번만: 기간 안 모든 녹화본의 다운로드 허용 끄기 (줌 API 는 한 번에 최대 한 달)
     if (body.allOff) {
       let ok = 0; const failed: string[] = [];
@@ -109,7 +121,9 @@ Deno.serve(async req => {
       const hits = classes.filter((c: any) => digits(c.zoom.meetingId) === mid && c.startDate <= d && d <= c.endDate);
       // 같은 회의 ID 수업 기간이 겹치면 그 요일 수업을 우선
       const dow = new Date(d + 'T00:00:00Z').getUTCDay();
-      const c = hits.find((x: any) => (x.days || []).includes(dow)) || hits[0];
+      // 수업 요일이 아닌 날 녹화(테스트·0분 등)는 무시. 단 비고에 그 날짜(보강 등)가 적혀 있으면 인정
+      const md = d.slice(5).replace('-', '/');
+      const c = hits.find((x: any) => (x.days || []).includes(dow)) || hits.find((x: any) => String(x.note || '').includes(md));
       seen.push({ date: d, topic: m.topic, meetingId: mid, minutes: recMinutes(m), live: inProgress(m), share: !!m.share_url, files: (m.recording_files || []).map((f: any) => f.status).join(','), class: c?.name || null });
       if (!c) continue;
       const k = c.id + '|' + d;
@@ -137,15 +151,17 @@ Deno.serve(async req => {
         const parts = done ? sorted.filter(x => !x.live && x.len >= 10 && x.m.share_url).sort((a, b) => Date.parse(a.m.start_time) - Date.parse(b.m.start_time)) : [best];
         // 줌 share_url 은 부를 때마다 뒤쪽 토큰이 바뀌므로 녹화 uuid 로 같은 녹화인지 봄
         const rid = parts.map(x => x.m.uuid).join(',');
-        if (had.rid ? had.rid === rid : had.url === best.m.share_url) continue;
+        // refill: 같은 녹화라도 암호가 비어 있으면 다시 채움
+        if ((had.rid ? had.rid === rid : had.url === best.m.share_url) && !(body.refill && !had.note)) continue;
         const links = [];
         for (const x of parts) {
           // 목록의 recording_play_passcode 는 암호화된 값이라 학생이 칠 수 없음.
-          // 실제 암호는 녹화 설정에서 읽고(줌 앱에 cloud_recording:read:recording_settings:admin 권한 필요),
-          // 못 읽으면 줌 안내대로 링크 뒤에 ?pwd=암호화값 을 붙여 암호 없이 바로 열리게 함
-          const pw = await zget(token, `/meetings/${enc(x.m.uuid)}/recordings/settings`).then(s => s.password || '').catch(() => '');
+          // 실제 암호: 회의 녹화 조회(/meetings/{uuid}/recordings 의 password) → 안 되면 녹화 설정 → 둘 다 안 되면 빈칸
+          // 링크에는 항상 ?pwd=암호화값 을 붙여 클릭하면 암호 없이 바로 열리게 함
+          const pw = await zget(token, `/meetings/${enc(x.m.uuid)}/recordings`).then(s => s.password || '').catch(() => '')
+            || await zget(token, `/meetings/${enc(x.m.uuid)}/recordings/settings`).then(s => s.password || '').catch(() => '');
           const pp = x.m.recording_play_passcode;
-          const url = !pw && pp ? x.m.share_url + (x.m.share_url.includes('?') ? '&' : '?') + 'pwd=' + encodeURIComponent(pp) : x.m.share_url;
+          const url = pp && !x.m.share_url.includes('pwd=') ? x.m.share_url + (x.m.share_url.includes('?') ? '&' : '?') + 'pwd=' + encodeURIComponent(pp) : x.m.share_url;
           links.push({ url, note: pw });
           if (!dry) {
             const r = await fetch(`${ZOOM}/meetings/${enc(x.m.uuid)}/recordings/settings`, {
@@ -157,14 +173,15 @@ Deno.serve(async req => {
         entry = { ...links[0], auto: true, rid, ...(links.length > 1 ? { more: links.slice(1) } : {}) };
       } else {
         // 수업 중이거나 아직 처리 중이면 다음 실행을 기다림, 이미 링크·메모가 있으면 그대로
-        if (during || had.url || cur[d] || sorted.some(x => x.live)) continue;
+        // 미리 넣은 링크(auto)가 끝나고 보니 짧은 녹화뿐이면 '확인 필요'로 바꿈
+        if (during || sorted.some(x => x.live) || (had.url && !had.auto) || (!had.url && cur[d])) continue;
         entry = { url: '', note: `확인 필요: 녹화가 짧음 (가장 긴 것 ${sorted[0].len}분, ${list.length}개)` };
       }
       const next = { ...(changed.get(c.id) || c) };
       next.recordings = { ...cur, [d]: entry };
       next.updatedAt = new Date().toISOString();
       changed.set(c.id, next);
-      report.push({ class: c.name, date: d, minutes: best?.len ?? sorted[0].len, parts: entry.more ? entry.more.length + 1 : undefined, url: !!entry.url, early: !!(best && best === early && !done), replaced: !!had.url, note: entry.url ? undefined : entry.note });
+      report.push({ class: c.name, date: d, minutes: best?.len ?? sorted[0].len, parts: entry.more ? entry.more.length + 1 : undefined, url: !!entry.url, early: !!(best && best === early && !done), replaced: !!had.url, note: entry.url ? undefined : entry.note, pw: entry.url ? !!entry.note : undefined });
     }
 
     if (!dry && changed.size) {
