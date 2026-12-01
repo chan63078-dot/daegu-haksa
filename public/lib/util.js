@@ -166,5 +166,17 @@
     return out.sort();
   }
 
-  window.U = { HOLIDAYS, offDates, weekPatterns, sessions, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
+  // 비고에서 "휴강:"/"보강:"/"수업일:" 부분만 새 날짜로 바꿈 (다른 메모·격주 요일은 그대로)
+  // 날짜 목록 안에는 " / " 가 없으므로 " / " 로 나눠 그 칸만 갈아 끼움
+  function noteSet(note, kind, dates) {
+    const parts = String(note || '').split(' / ').filter(p => p.trim()).map(p => {
+      const i = p.search(new RegExp(kind + '\\s*:?\\s*\\d'));
+      return i < 0 ? p : p.slice(0, i).trim();
+    }).filter(Boolean);
+    const list = Array.from(new Set(dates || [])).sort().map(d => d.slice(5).replace('-', '/'));
+    if (list.length) parts.push(`${kind}: ${list.join(', ')}`);
+    return parts.join(' / ');
+  }
+
+  window.U = { HOLIDAYS, offDates, weekPatterns, sessions, noteSet, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
 })();

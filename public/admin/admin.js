@@ -273,6 +273,26 @@
   }
 
   // ---------- 오늘 (대시보드) ----------
+  // 일반과정(파랑·주말 보라, 국비·AI캠퍼스 제외)의 녹화본 빠짐과 개강 준비 빠짐
+  const isGeneral = c => !c.archived && !c.gov && !c.campus && ['blue', 'violet'].includes(c.color);
+  function classChecks() {
+    const t = today(), out = [];
+    Store.all('classes').filter(isGeneral).forEach(c => {
+      if ((c.endDate || '') >= addDays(t, -7) && (c.startDate || '') < t) {
+        U.sessions(c).filter(d => d >= addDays(t, -7) && d < t).forEach(d => {
+          const r = (c.recordings || {})[d] || {};
+          const why = !r.url ? (/^확인 필요/.test(r.note || '') ? r.note : '녹화본 없음') : !r.note ? '녹화본 암호 없음' : '';
+          if (why) out.push({ c, d, why, tone: r.url ? 'amber' : 'red' });
+        });
+      }
+      const left = diffDays(c.startDate || '', t);
+      if (c.startDate && left >= 0 && left <= 3) {
+        const miss = [!String((c.zoom || {}).meetingId || '').trim() && '줌 회의 ID', !c.instructor && '강사'].filter(Boolean);
+        if (miss.length) out.push({ c, d: c.startDate, why: `개강 ${left ? 'D-' + left : '오늘'} · ${miss.join('·')} 없음`, tone: 'amber' });
+      }
+    });
+    return sortBy(out, x => x.d);
+  }
   function pageHome() {
     const m = me();
     const t = today();
@@ -291,6 +311,7 @@
     const bAge = isAdmin() ? backupAge() : 0;
     const reqs = sortBy(Store.all('meetings').filter(x => ids.has(x.studentId) && x.request && !x.request.seen && !x.done), x => x.date + (x.time || ''));
     const renew = renewals(list);
+    const checks = isLead() ? classChecks() : [];
     const examSoon = sortBy(Store.all('exams').filter(e => examLast(e) >= t && (diffDays(e.examDate, t) <= 21 || (e.regEnd && e.regEnd >= t && diffDays(e.regEnd, t) <= 7))), e => e.examDate);
     const h = new Date().getHours();
     const hello = h < 11 ? '좋은 아침이에요' : h < 18 ? '안녕하세요' : '오늘도 수고하셨어요';
@@ -317,6 +338,9 @@
       <section class="card span2"><div class="card-head"><h3>챙겨야 할 학생</h3><span class="faint">결석 · 면담 공백 · 후속 상담 · 할 일 지연 · 시험 접수·임박</span></div>
         <div class="card-body">${alerts.length ? alerts.slice(0, 20).map(a => `<a class="alert-row" href="#/students/${a.s.id}${a.title.includes('시험') || a.title.includes('접수') ? '/certs' : a.title.includes('할 일') ? '/certs' : '/notes'}"><span class="alert-dot ${a.tone}"></span><div class="grow"><b>${esc(a.s.name)}</b> <span class="muted">· ${esc(a.title)}</span><div class="faint">${esc(a.sub)} · 담당 ${esc(staffName(a.s.mentorId))}</div></div></a>`).join('') + (alerts.length > 20 ? `<div class="faint" style="padding-top:8px">외 ${alerts.length - 20}건</div>` : '') : '<div class="empty">지금 따로 챙길 학생이 없어요</div>'}</div></section>
       <div class="grid">
+        ${checks.length ? `<section class="card" style="border-color:var(--amber)"><div class="card-head"><h3>수업 챙길 것</h3><span class="pill amber">${checks.length}</span></div>
+          <div class="card-body"><div class="list">${checks.slice(0, 12).map(x => `<a class="alert-row" href="#/classes/${x.c.id}"><span class="alert-dot ${x.tone}"></span><div class="grow"><b>${esc(x.c.name)}</b><div class="faint">${fmt(x.d)} · ${esc(x.why)}</div></div></a>`).join('')}${checks.length > 12 ? `<div class="faint">외 ${checks.length - 12}건</div>` : ''}</div>
+          <p class="faint" style="margin-bottom:0">일반과정만 봐요. 지난 7일 녹화본과 3일 안에 개강하는 수업의 줌·강사 준비예요.</p></div></section>` : ''}
         ${reqs.length ? `<section class="card" style="border-color:var(--amber)"><div class="card-head"><h3>학생 면담 신청</h3><span class="pill amber">${reqs.length}</span></div>
           <div class="card-body"><div class="list">${reqs.map(x => { const s = Store.get('students', x.studentId); return `<div class="li" style="align-items:flex-start"><div class="main"><a class="t" href="#/students/${x.studentId}/notes" style="text-decoration:none">${esc(s ? s.name : '')}</a><div class="s">희망 ${fmt(x.date)} ${esc(x.time || '')} · 담당 ${esc(staffName(s && s.mentorId))}</div><div class="s" style="white-space:pre-wrap;color:var(--ink)">${esc(x.request.text || '')}</div></div><button class="btn sm primary" data-act="req-seen" data-id="${x.id}" title="학생 화면에 '멘토 확인'으로 보여요">확인</button></div>`; }).join('')}</div>
           <p class="faint" style="margin-bottom:0">학생에게 연락한 뒤 "확인"을 누르세요. 날짜를 바꾸려면 학생 상세 → 면담 일정에서 고쳐요.</p></div></section>` : ''}
@@ -978,7 +1002,7 @@
     const info = [['요일 · 시간', classTime(c)], ['기간', `${fmtFull(c.startDate)} ~ ${fmtFull(c.endDate)}`], ['강의실', c.room], ['강사', c.instructor], ['비고', c.note]].filter(x => x[1]);
     return `<a href="#/classes" class="faint" style="text-decoration:none">← 수업 목록</a>
     <div class="page-head" style="margin-top:10px"><div><h1>${esc(c.name)}</h1><p>${c.campus ? '<span class="pill green">AI캠퍼스 · 비대면</span> ' : ''}${c.gov ? '<span class="pill blue">국비</span> ' : ''}${classEnded(c) ? '<span class="pill">종료</span>' : (c.startDate || '') > today() ? `<span class="pill amber">개강 ${dday(c.startDate)}</span>` : '<span class="pill green">진행 중</span>'}</p></div>
-      <div class="row">${(() => { const nx = nextCohort(c); return nx && roster.length ? `<button class="btn" data-act="class-next" data-id="${c.id}" title="${esc(nx.name)} ${fmt(nx.startDate)} 개강">다음 기수로 연결</button>` : ''; })()}<button class="btn" data-act="class-roster-csv" data-id="${c.id}">명단 엑셀 받기</button><button class="btn primary" data-act="class-link" data-id="${c.id}">학생 연결</button>${isLead() ? `<button class="btn" data-act="class-edit" data-id="${c.id}">수업 정보 수정</button>` : ''}${isAdmin() ? `<button class="btn danger" data-act="class-del" data-id="${c.id}">폐강 · 삭제</button>` : ''}</div></div>
+      <div class="row">${(() => { const nx = nextCohort(c); return nx && roster.length ? `<button class="btn" data-act="class-next" data-id="${c.id}" title="${esc(nx.name)} ${fmt(nx.startDate)} 개강">다음 기수로 연결</button>` : ''; })()}<button class="btn" data-act="class-roster-csv" data-id="${c.id}">명단 엑셀 받기</button><button class="btn primary" data-act="class-link" data-id="${c.id}">학생 연결</button>${isLead() ? `<button class="btn" data-act="class-offdays" data-id="${c.id}">휴강·보강 달력</button><button class="btn" data-act="class-edit" data-id="${c.id}">수업 정보 수정</button>` : ''}${isAdmin() ? `<button class="btn danger" data-act="class-del" data-id="${c.id}">폐강 · 삭제</button>` : ''}</div></div>
     <div class="grid g3" style="align-items:start">
       <section class="card"><div class="card-head"><h3>수업 정보</h3></div><div class="card-body"><div class="list">${info.map(([k, v]) => `<div class="li"><span class="faint" style="width:72px">${k}</span><div class="main" style="white-space:pre-wrap">${esc(v)}</div></div>`).join('')}</div></div></section>
       <section class="card span2 tbl-wrap"><div class="card-head"><h3>수강생 ${roster.length}명</h3><span class="faint">볼 수 있는 학생 기준</span></div><div class="card-body">
@@ -1242,6 +1266,54 @@
         </tbody></table></div>
         <p class="faint">파일에는 끝 시간이 없어서 시작 시간으로 추정했어요(오전 국비 18:00, 저녁 22:00, 주말 4시간). 등록 후 수업 정보에서 고칠 수 있어요.</p>`;
     });
+  }
+
+  // 휴강·보강 달력: 날짜를 눌러 수업일 ↔ 휴강, 수업 없는 날 ↔ 보강. 저장하면 비고의 "휴강:"/"보강:"(또는 "수업일:")만 바뀜
+  function offDaysEditor(c) {
+    if (!c.startDate || !c.endDate || !(c.days || []).length) { toast('요일·개강일·종강일을 먼저 넣어주세요'); return; }
+    const listedMode = /수업일\s*:/.test(c.note || '');
+    const strip = n => U.noteSet(U.noteSet(n, '휴강', []), '보강', []);
+    const base = new Set(listedMode ? [] : U.sessions(Object.assign({}, c, { note: strip(c.note) })));
+    let cur = new Set(U.sessions(c));
+    const draw = bg => {
+      const months = [];
+      for (let m = c.startDate.slice(0, 7); m <= c.endDate.slice(0, 7); m = addDays(m + '-28', 7).slice(0, 7)) months.push(m);
+      const off = [...base].filter(d => !cur.has(d)).length, add = [...cur].filter(d => !base.has(d)).length;
+      bg.querySelector('#od-cal').innerHTML = `<p style="margin:0 0 10px"><b>총 ${cur.size}회</b> <span class="muted">${listedMode ? '· 비고의 "수업일" 목록을 고쳐요' : `· 휴강 ${off} · 보강 ${add}`}</span></p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px">${months.map(m => {
+          const first = m + '-01', pad = U.dow(first), cells = [];
+          for (let i = 0; i < pad; i++) cells.push('<span></span>');
+          for (let d = first; d.slice(0, 7) === m; d = addDays(d, 1)) {
+            const inR = d >= c.startDate && d <= c.endDate, on = cur.has(d), isBase = base.has(d), hol = U.HOLIDAYS[d];
+            const st = !inR ? 'color:var(--faint)' : on ? (isBase || listedMode ? 'background:var(--brand);color:#fff' : 'background:var(--blue,#2563eb);color:#fff') : isBase ? 'background:var(--red-soft,#fde2e2);color:var(--red,#c00);text-decoration:line-through' : hol ? 'color:var(--red,#c00)' : '';
+            cells.push(inR ? `<button type="button" data-od="${d}" title="${hol ? esc(hol) : ''}" style="border:0;border-radius:8px;height:32px;cursor:pointer;font:inherit;${st}">${+d.slice(8)}</button>` : `<span style="text-align:center;line-height:32px;${st}">${+d.slice(8)}</span>`);
+          }
+          return `<div><div style="font-weight:700;margin-bottom:6px">${+m.slice(5)}월</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:13px">${DAYS.map(x => `<span class="faint">${x}</span>`).join('')}${cells.join('')}</div></div>`;
+        }).join('')}</div>
+        <p class="faint" style="margin-bottom:0">${listedMode ? '초록 = 수업일. 눌러서 넣거나 빼요.' : '초록 = 수업 · 파랑 = 보강 · 빨간 줄 = 휴강 · 빨간 숫자 = 공휴일. 수업일을 누르면 휴강, 수업 없는 날을 누르면 보강이 돼요.'}</p>`;
+    };
+    const bg = openModal(`${c.name} · 휴강·보강`, '<div id="od-cal"></div>', {
+      wide: true, okText: '저장',
+      onOk: async () => {
+        let note = c.note || '';
+        if (listedMode) note = U.noteSet(note, '수업일', [...cur]);
+        else note = U.noteSet(U.noteSet(note, '휴강', [...base].filter(d => !cur.has(d))), '보강', [...cur].filter(d => !base.has(d)));
+        if (note === (c.note || '')) return;
+        const obj = Object.assign({}, c, { note });
+        await Store.put('classes', obj);
+        await Store.log('class-update', obj.id, `${obj.name} 휴강·보강: ${note}`);
+        toast('저장했어요');
+        render();
+      }
+    });
+    bg.querySelector('#od-cal').addEventListener('click', e => {
+      const b = e.target.closest('[data-od]');
+      if (!b) return;
+      const d = b.dataset.od;
+      cur.has(d) ? cur.delete(d) : cur.add(d);
+      draw(bg);
+    });
+    draw(bg);
   }
 
   function editClass(c) {
@@ -1811,6 +1883,7 @@
     },
     'class-import': () => openClassImport(),
     'class-edit': el => editClass(Store.get('classes', el.dataset.id)),
+    'class-offdays': el => offDaysEditor(Store.get('classes', el.dataset.id)),
     'class-del': async el => {
       document.querySelectorAll('.modal-bg').forEach(m => m.remove());
       const c = Store.get('classes', el.dataset.id);
