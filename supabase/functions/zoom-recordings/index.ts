@@ -151,8 +151,9 @@ Deno.serve(async req => {
         const parts = done ? sorted.filter(x => !x.live && x.len >= 10 && x.m.share_url).sort((a, b) => Date.parse(a.m.start_time) - Date.parse(b.m.start_time)) : [best];
         // 줌 share_url 은 부를 때마다 뒤쪽 토큰이 바뀌므로 녹화 uuid 로 같은 녹화인지 봄
         const rid = parts.map(x => x.m.uuid).join(',');
+        // 같은 녹화면 건너뜀. 단 수업 중 미리 넣은 것(final 없음)은 끝난 뒤 한 번 더 써서 암호를 채움
         // refill: 같은 녹화라도 암호가 비어 있으면 다시 채움
-        if ((had.rid ? had.rid === rid : had.url === best.m.share_url) && !(body.refill && !had.note)) continue;
+        if ((had.rid ? had.rid === rid : had.url === best.m.share_url) && (had.final || !done) && !(body.refill && !had.note)) continue;
         const links = [];
         for (const x of parts) {
           // 목록의 recording_play_passcode 는 암호화된 값이라 학생이 칠 수 없음.
@@ -170,7 +171,7 @@ Deno.serve(async req => {
             if (!r.ok) report.push({ class: c.name, date: d, warn: '다운로드 끄기 실패 ' + r.status });
           }
         }
-        entry = { ...links[0], auto: true, rid, ...(links.length > 1 ? { more: links.slice(1) } : {}) };
+        entry = { ...links[0], auto: true, rid, ...(done ? { final: true } : {}), ...(links.length > 1 ? { more: links.slice(1) } : {}) };
       } else {
         // 수업 중이거나 아직 처리 중이면 다음 실행을 기다림, 이미 링크·메모가 있으면 그대로
         // 미리 넣은 링크(auto)가 끝나고 보니 짧은 녹화뿐이면 '확인 필요'로 바꿈
