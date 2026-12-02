@@ -1737,12 +1737,14 @@
       const picked = sortBy(ui.plan.ids.map(planGet).filter(Boolean), c => c.startDate || '').filter(c => !c.gov);
       if (!picked.length) return toast('먼저 수업을 골라주세요 (국비 수업은 견적서에서 빠져요)');
       const rows = picked.map(c => quoteName(c.name) || c.name), miss = picked.filter(c => !quoteName(c.name)).map(c => c.name);
-      const text = rows.slice(0, 20).join('\n');
-      const note = `견적서 엑셀 "견적계산" 시트의 과목명 첫 칸(B9)을 누르고 붙여넣으세요. 예시로 적힌 과목은 먼저 지워 주세요.`
+      // 과목 칸(B9~B28) 20줄을 통째로 채움: 빈 줄이 엑셀의 예시 과목을 지워 줘서 따로 지울 필요 없음
+      const text = rows.slice(0, 20).concat(Array(Math.max(0, 20 - rows.length)).fill('')).join('\n');
+      const note = `견적서 엑셀 "견적계산" 시트의 과목명 첫 칸(B9)을 누르고 Ctrl+V 하세요. 예시 과목은 자동으로 지워져요.`
         + (rows.length > 20 ? ` 견적서는 20과목까지라 앞의 20개만 복사했어요.` : '')
         + (miss.length ? ` 견적서에 없는 과목 ${miss.length}개(${miss.join(', ')})는 이름 그대로 넣었어요. 엑셀에서 빨간 칸으로 보이면 직접 골라 주세요.` : '');
-      try { await navigator.clipboard.writeText(text); openModal('견적서용 과목명을 복사했어요', `<p>${esc(note)}</p><textarea class="in" readonly rows="${Math.min(rows.length, 20)}">${esc(text)}</textarea>`); }
-      catch (e) { openModal('견적서용 과목명', `<p class="faint">아래를 복사해서 붙여넣으세요.</p><p>${esc(note)}</p><textarea class="in" readonly rows="${Math.min(rows.length, 20)}">${esc(text)}</textarea>`); }
+      const box = t => openModal(t, `<p>${esc(note)}</p><textarea class="in" readonly rows="${Math.min(rows.length, 20)}">${esc(rows.slice(0, 20).join('\n'))}</textarea>`);
+      try { await navigator.clipboard.writeText(text); if (miss.length || rows.length > 20) box('견적서용 과목명을 복사했어요'); else toast(`과목 ${rows.length}개 복사 · 견적서 B9 칸에 Ctrl+V`); }
+      catch (e) { box('견적서용 과목명 (아래를 복사해서 붙여넣으세요)'); }
     },
     'plan-xls': () => {
       if (!ui.plan.ids.length) return toast('먼저 수업을 골라주세요');
