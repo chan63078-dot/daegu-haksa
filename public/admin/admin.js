@@ -1699,7 +1699,9 @@
       if (!ui.plan.ids.length) return toast('먼저 수업을 골라주세요');
       const w = window.open('', '_blank');
       if (!w) return toast('팝업이 막혀 있어요. 이 사이트의 팝업을 허용해 주세요');
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(planFile())}</title><style>@page{size:A4 landscape;margin:10mm}body{margin:0}</style>${planSheet()}<script>onload=()=>print()<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(planFile())}</title><style>@page{size:A4 landscape;margin:10mm}body{margin:0}tr{break-inside:avoid}</style>${planSheet()}<script>
+        // A4 가로(여백 10mm) 한 장에 맞게 축소: 277×190mm ≈ 1040×710px. 너무 작아지면(50% 미만) 2장으로 둠
+        onload=()=>{const t=document.querySelector('table');document.body.style.zoom=Math.max(.5,Math.min(1,1040/t.offsetWidth,710/t.offsetHeight));print()}<\/script>`);
       w.document.close();
     },
     'plan-xls': () => {
