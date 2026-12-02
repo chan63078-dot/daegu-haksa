@@ -846,7 +846,7 @@
     const br = p.branch || '';
     const list = sortBy((br ? Store.all('branchClasses').filter(c => c.branch === br) : Store.all('classes')).filter(c => !classEnded(c) && c.startDate), c => (c.startDate || '') + c.name);
     return `<div class="page-head"><div><h1>시간표 짜기</h1><p>상담할 때 들을 수업을 고르면 엑셀 시간표 모양으로 나열돼요. 인쇄하거나 엑셀로 받아서 안내하세요</p></div>
-      <div class="row"><button class="btn" data-act="plan-clear">비우기</button><button class="btn" data-act="plan-print">인쇄 · PDF</button><button class="btn primary" data-act="plan-xls">엑셀 받기</button></div></div>
+      <div class="row"><button class="btn" data-act="plan-clear">비우기</button><button class="btn" data-act="plan-print">인쇄 · PDF</button><button class="btn" data-act="plan-quote" title="견적서 엑셀의 견적계산 시트 B9 칸에 붙여넣으세요">견적서용 복사</button><button class="btn primary" data-act="plan-xls">엑셀 받기</button></div></div>
       <div style="display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:16px;align-items:start" class="plan-wrap">
         <section class="card"><div class="card-body">
           <div class="form">
@@ -869,6 +869,35 @@
   const planRefresh = () => { const s = document.getElementById('plan-sheet'), n = document.getElementById('plan-n'); if (s) s.innerHTML = ui.plan.ids.length ? planSheet() : '<div class="empty">왼쪽에서 수업을 고르면 여기에 시간표가 나와요</div>'; if (n) n.textContent = ui.plan.ids.length; };
   document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.plan; if (k) { ui.plan[k] = e.target.value; if (k === 'consultant') try { localStorage.setItem('haksa-plan-consultant', e.target.value); } catch (er) {} planRefresh(); } });
   const planFile = () => `시간표_${ui.plan.name || '상담'}_${ui.plan.date || today()}`;
+
+  // 견적서(수강료견적서 엑셀 "견적계산" 시트 I열) 과목명. 엑셀이 띄어쓰기·대소문자 무시하고 찾으므로 이름만 맞추면 됨
+  // shortcut: 엑셀 과목 목록을 복사해 둔 것(2026-12-02 판), 엑셀에 과목이 늘면 여기도 추가
+  const QUOTE_COURSES = ['파이썬 1', '파이썬 2', 'C언어 1', 'C언어 2', '자바 1', '자바 2', 'DBMS', '리눅스 1', '리눅스 2', '네트워크 1 (CCNA)', '네트워크 2 (CCNA)', 'SQLD/주말', 'ADSP',
+    '정보처리기사 실기 1 (자격증)', '정보처리기사 실기 2 (자격증)', '빅데이터분석기사 필기/주말', '빅데이터분석기사 실기 1/주말', '빅데이터분석기사 실기 2/주말',
+    '네트워크보안 1 (평일)', '네트워크보안 2 (평일)', '시스템보안 1 (평일)', '시스템보안 2 (평일)', '웹보안 1 (평일)', '웹보안 2 (평일)',
+    '네트워크보안 1 (주말)', '네트워크보안 2 (주말)', '시스템보안 1 (주말)', '시스템보안 2 (주말)', '웹보안 1 (주말)', '웹보안 2 (주말)',
+    'AI활용 Spring 웹개발 1', 'AI활용 Spring 웹개발 2', 'AI활용 Spring 웹개발 3', 'AI활용 Spring 웹개발 4', 'AI활용 Spring 웹개발 5',
+    'LLM 기반 인공지능 서비스 개발 1', 'LLM 기반 인공지능 서비스 개발 2', 'LLM 기반 인공지능 서비스 개발 3', 'LLM 기반 인공지능 서비스 개발 4', 'LLM 기반 인공지능 서비스 개발 5', 'LLM 기반 인공지능 서비스 개발 6',
+    'AI활용 데이터분석 1', 'AI활용 데이터분석 2', 'AI활용 데이터분석 3', 'ChatGPT AI활용', 'AI활용 콘텐츠 제작1', 'AI활용 콘텐츠 제작2', 'AI업무자동화',
+    '파이썬&바이브코딩 1', '파이썬&바이브코딩 2', '바이브코딩기초/주말', '바이브코딩심화/주말', 'Claude AI 기반 바이브코딩 풀스텍 웹개발', 'AI 에이전트 기반 데이터분석 & 자동화',
+    'Gemini로 만드는 나만의 AI업무 비서', '생성형AI 마케팅 콘텐츠 자동화 실무', 'AI크리에이터 콘텐츠 제작 기초 (숏폼 제작)', 'AI크리에이터 콘텐츠 제작 심화 (공모전 대비)',
+    '코딩 없이 끝내는 생성형 AI 실무 4주 마스터', '비전공자도 코딩 없이 준비하는 AI-POT 1급', '국가공인 AI자격증 AICE 어소시에이트 취득과정', '클로드 실전: Cowork · Skills · Remotion · Design까지'];
+  // 앱 수업 이름 → 견적서 과목명 (못 찾으면 null)
+  function quoteName(name) {
+    const key = s => String(s).toLowerCase().replace(/\s/g, '');
+    const by = {}; QUOTE_COURSES.forEach(q => { by[key(q)] = q; });
+    const weekend = /\/주말/.test(name);
+    const base = String(name).replace(/\/(방특|주말).*$/, '').replace(/\(.*?\)\s*$/, '').trim();
+    const n = (base.match(/(\d)\s*$/) || [])[1] || '';
+    const stem = base.replace(/\s*\d\s*$/, '');
+    const alias = [[/^AI콘텐츠$/, `AI활용 콘텐츠 제작${n}`], [/^챗GPT/, 'ChatGPT AI활용'], [/^정보처리\s*실기$/, `정보처리기사 실기 ${n} (자격증)`],
+      [/^바이브코딩$/, '바이브코딩기초/주말'], [/^네트워크$/, `네트워크 ${n} (CCNA)`], [/보안$/, `${stem} ${n} (${weekend ? '주말' : '평일'})`]];
+    const tries = [name, base, `${base}/주말`, stem, ...alias.filter(([re]) => re.test(stem)).map(a => a[1])];
+    for (const t of tries) if (by[key(t)]) return by[key(t)];
+    // "…제작 심화" → "…제작 심화 (공모전 대비)"처럼 앞부분이 하나만 맞으면 그것
+    const pre = QUOTE_COURSES.filter(q => key(q).startsWith(key(base)));
+    return pre.length === 1 ? pre[0] : null;
+  }
 
   // ---------- 타지점 시간표 (보기 전용, 팀장 이상이 시간표 파일로 갱신) ----------
   const BRANCHES = ['AI강남', 'AI신촌', 'AI부산'];
@@ -1703,6 +1732,17 @@
         // A4 가로(여백 10mm) 한 장에 맞게 축소: 277×190mm ≈ 1040×710px. 너무 작아지면(50% 미만) 2장으로 둠
         onload=()=>{const t=document.querySelector('table');document.body.style.zoom=Math.max(.5,Math.min(1,1040/t.offsetWidth,710/t.offsetHeight));print()}<\/script>`);
       w.document.close();
+    },
+    'plan-quote': async () => {
+      const picked = sortBy(ui.plan.ids.map(planGet).filter(Boolean), c => c.startDate || '').filter(c => !c.gov);
+      if (!picked.length) return toast('먼저 수업을 골라주세요 (국비 수업은 견적서에서 빠져요)');
+      const rows = picked.map(c => quoteName(c.name) || c.name), miss = picked.filter(c => !quoteName(c.name)).map(c => c.name);
+      const text = rows.slice(0, 20).join('\n');
+      const note = `견적서 엑셀 "견적계산" 시트의 과목명 첫 칸(B9)을 누르고 붙여넣으세요. 예시로 적힌 과목은 먼저 지워 주세요.`
+        + (rows.length > 20 ? ` 견적서는 20과목까지라 앞의 20개만 복사했어요.` : '')
+        + (miss.length ? ` 견적서에 없는 과목 ${miss.length}개(${miss.join(', ')})는 이름 그대로 넣었어요. 엑셀에서 빨간 칸으로 보이면 직접 골라 주세요.` : '');
+      try { await navigator.clipboard.writeText(text); openModal('견적서용 과목명을 복사했어요', `<p>${esc(note)}</p><textarea class="in" readonly rows="${Math.min(rows.length, 20)}">${esc(text)}</textarea>`); }
+      catch (e) { openModal('견적서용 과목명', `<p class="faint">아래를 복사해서 붙여넣으세요.</p><p>${esc(note)}</p><textarea class="in" readonly rows="${Math.min(rows.length, 20)}">${esc(text)}</textarea>`); }
     },
     'plan-xls': () => {
       if (!ui.plan.ids.length) return toast('먼저 수업을 골라주세요');
