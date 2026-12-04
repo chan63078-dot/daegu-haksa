@@ -111,8 +111,10 @@
     .x-form .in { height: 44px; font-size: 15px; } .x-form textarea.in { height: auto; }
     .x-wide { width: 100%; height: 46px; justify-content: center; font-size: 15px; font-weight: 700; }
 
+    .m-only { display: none; }
     @media (max-width: 900px) {
       .layout { grid-template-columns: 1fr; }
+      .m-only { display: block; margin-top: 12px; } .d-only { display: none; }
       .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 560px) {
@@ -120,6 +122,9 @@
       .hero h1 { font-size: 22px; }
       .day { min-height: 64px; padding: 4px 3px; }
       .ev { font-size: 0; padding: 0; height: 6px; border-radius: 3px; }
+      /* 모바일 일정 막대는 연한 색이 잘 안 보여서 진한 색으로 */
+      .ev.class { background: var(--green); } .ev.plan { background: var(--amber); } .ev.exam { background: var(--blue); }
+      .ev.meet { background: var(--violet); } .ev.task { background: var(--gray); } .ev.task.late { background: var(--red); }
       .ev small { display: none; }
       .day .hol { font-size: 9.5px; }
       .key .v { font-size: 21px; }
@@ -328,8 +333,11 @@
     // 출석 기록이 있으면 '출석 n · 지각 n · 결석 n'
     const attText = cid => { const a = (data.attendance || []).filter(r => r.classId === cid); if (!a.length) return ''; const n = k => a.filter(r => r.state === k).length; return ` · 출석 ${n('present')}${n('late') ? ` · 지각 ${n('late')}` : ''}${n('absent') ? ` · <b style="color:var(--red)">결석 ${n('absent')}</b>` : ''}`; };
 
+    // 고른 날짜의 일정(줌 · 녹화본): PC는 오른쪽, 모바일은 달력 바로 밑
+    const dayCard = cls => { const list = byDate[ui.sel] || []; return `<section class="card ${cls}"><div class="card-head"><h3>${fmt(ui.sel)}${ui.sel === t ? ' · 오늘' : ''}</h3>${HOLIDAYS[ui.sel] ? `<span class="pill red">${esc(HOLIDAYS[ui.sel])}</span>` : ''}</div>
+          <div class="card-body agenda">${list.length ? list.map(ev).join('') : '<div class="faint">이 날은 일정이 없어요</div>'}</div></section>`; };
+
     function side() {
-      const list = (byDate[ui.sel] || []);
       const tasks = data.tasks.slice().sort((a, b) => (a.done - b.done) || ((a.due || '9') < (b.due || '9') ? -1 : 1));
       const courses = items.filter(x => x.ss.length || x.c.startDate).sort((a, b) => (a.c.startDate || '').localeCompare(b.c.startDate || ''));
       const course = x => {
@@ -343,8 +351,7 @@
         ${noticeBox()}
         ${zoomBox()}
         ${examSoonBox()}
-        <section class="card"><div class="card-head"><h3>${fmt(ui.sel)}${ui.sel === t ? ' · 오늘' : ''}</h3>${HOLIDAYS[ui.sel] ? `<span class="pill red">${esc(HOLIDAYS[ui.sel])}</span>` : ''}</div>
-          <div class="card-body agenda">${list.length ? list.map(ev).join('') : '<div class="faint">이 날은 일정이 없어요</div>'}</div></section>
+        ${dayCard('d-only')}
         <section class="card"><div class="card-head"><h3>할 일</h3><span class="faint">${tasks.filter(k => !k.done).length}개 남음</span></div><div class="card-body">
           ${tasks.length ? `<div class="list">${tasks.map(k => `<label class="li check"><input type="checkbox" data-task="${esc(k.id)}" ${k.done ? 'checked' : ''}><span class="grow" style="${k.done ? 'text-decoration:line-through;color:var(--ink-3)' : ''}">${esc(k.title)}</span>${k.due ? `<span class="pill ${!k.done && k.due < t ? 'red' : 'outline'}">${fmt(k.due)}</span>` : ''}</label>`).join('')}</div>` : '<div class="faint">지금은 할 일이 없어요</div>'}
         </div></section>
@@ -381,6 +388,7 @@
         <div class="list" style="margin-top:8px">${monthItems.map(x => `<div class="li"><span class="tag ${x.kind}">${x.kind === 'plan' ? '집에서' : '학원'}</span><div class="main"><div class="t">${esc(x.c.name)}</div><div class="s">${fmt(x.c.startDate)} → ${fmt(x.c.endDate)} · ${(x.c.days || []).map(d => DAYS[d]).join('·')} · ${x.ss.length}회</div></div></div>`).join('')}</div></details>` : ''}
       <div class="layout">
         <div>${ui.view === 'cal' ? calendar() : listView()}
+          ${dayCard('m-only')}
           <p class="faint" style="margin:8px 2px 0">수업 날짜는 공휴일과 휴강을 빼고 계산했어요. 휴강·보강은 바뀔 수 있으니 멘토 안내를 우선으로 확인하세요.</p>
           ${extras()}</div>
         ${side()}
@@ -390,7 +398,7 @@
 
     app.addEventListener('click', e => {
       const day = e.target.closest('[data-d]');
-      if (day) { ui.sel = day.dataset.d; render(); if (window.innerWidth <= 900) document.querySelector('.side').scrollIntoView({ behavior: 'smooth' }); return; }
+      if (day) { ui.sel = day.dataset.d; render(); if (window.innerWidth <= 900) document.querySelector('.m-only').scrollIntoView({ behavior: 'smooth' }); return; }
       const b = e.target.closest('[data-act]');
       if (!b) return;
       if (b.dataset.act === 'star') { const box = b.closest('[data-survey]'); box.dataset.score = b.dataset.n; box.querySelectorAll('[data-act=star]').forEach(x => x.classList.toggle('on', Number(x.dataset.n) <= Number(b.dataset.n))); return; }
