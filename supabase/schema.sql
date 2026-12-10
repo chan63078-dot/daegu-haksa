@@ -230,3 +230,6 @@ grant execute on function public.submit_lead(text, text, text, text) to anon, au
 -- insert into public.items (collection, id, data) values
 --   ('staff', 'st-admin', '{"name": "원장 이름", "email": "director@example.com", "role": "admin", "teamId": null, "active": true}')
 -- on conflict do nothing;
+
+-- 2026-12-10: 직원 전용·내부 판단 함수는 로그인 안 한 사용자(anon)가 못 부르게 (학생 화면용 student_*, submit_lead 는 그대로)
+revoke execute on function public.class_set_recordings(text, jsonb), public.class_set_zoom(text, jsonb), public.haksa_can_edit_class_links(text), public.haksa_can_see_row(text, text), public.haksa_can_see_student(text), public.haksa_division(text), public.haksa_me(), public.haksa_read_ok(text, text, text, text), public.haksa_write_ok(text, text, text, text) from public, anon;
