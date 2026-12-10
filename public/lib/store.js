@@ -220,16 +220,19 @@
     },
 
     // 학생 전용 링크 화면 (로그인 없이 토큰으로)
-    async studentView(token) {
+    // pin: 휴대폰 뒷 4자리. 틀리거나 없으면 { pin: 'required' | 'wrong' | 'locked' } 만 돌아옴
+    async studentView(token, pin) {
       if (live) {
         if (!sb) sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-        const { data, error } = await sb.rpc('student_view', { p_token: token });
+        const { data, error } = await sb.rpc('student_view', { p_token: token, p_pin: pin || '' });
         if (error) throw error;
         return data;
       }
       if (!loadLocal()) { window.HAKSA_SEED(db, { uid, newToken }); saveLocal(); }
       const s = db.students.find(x => x.token === token);
       if (!s) return null;
+      const want = s.pin || String(s.phone || '').replace(/\D/g, '').slice(-4);
+      if (want.length === 4 && pin !== want) return { pin: pin ? 'wrong' : 'required' }; // 데모: 잠금은 생략
       const pick = ({ id, name, goal, intro, roadmap, certs, classIds, status, plans }) => ({ id, name, goal, intro, roadmap, certs, classIds, status, plans: plans || [] });
       return {
         student: pick(s),
@@ -243,9 +246,9 @@
         files: db.files.map(({ id, name, size, url }) => ({ id, name, size, url }))
       };
     },
-    async studentSetTask(token, taskId, done) {
+    async studentSetTask(token, taskId, done, pin) {
       if (live) {
-        const { error } = await sb.rpc('student_set_task', { p_token: token, p_task: taskId, p_done: done });
+        const { error } = await sb.rpc('student_set_task', { p_token: token, p_task: taskId, p_done: done, p_pin: pin || '' });
         if (error) throw error;
         return;
       }
@@ -255,9 +258,9 @@
     },
 
     // 학생: 수업 만족도 설문 (중간 mid · 종강 final)
-    async studentSurvey(token, classId, kind, score, comment) {
+    async studentSurvey(token, classId, kind, score, comment, pin) {
       if (live) {
-        const { error } = await sb.rpc('student_submit_survey', { p_token: token, p_class: classId, p_kind: kind, p_score: score, p_comment: comment || '' });
+        const { error } = await sb.rpc('student_submit_survey', { p_token: token, p_class: classId, p_kind: kind, p_score: score, p_comment: comment || '', p_pin: pin || '' });
         if (error) throw error;
         return;
       }
@@ -268,9 +271,9 @@
       saveLocal();
     },
     // 학생: 면담 · 질문 신청 → 담당 멘토의 '오늘' 화면에 뜸
-    async studentRequestMeeting(token, date, time, text) {
+    async studentRequestMeeting(token, date, time, text, pin) {
       if (live) {
-        const { error } = await sb.rpc('student_request_meeting', { p_token: token, p_date: date, p_time: time || '', p_text: text });
+        const { error } = await sb.rpc('student_request_meeting', { p_token: token, p_date: date, p_time: time || '', p_text: text, p_pin: pin || '' });
         if (error) throw error;
         return;
       }

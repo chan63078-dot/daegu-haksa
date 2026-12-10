@@ -1,5 +1,5 @@
 // 학생 휴대폰 캘린더 구독 (Supabase Edge Function: calendar-feed, verify_jwt 끔 — 캘린더 앱은 키를 못 보냄)
-// GET ?t=학생토큰 → iCalendar(.ics). 학생 링크 토큰이 곧 권한 (student_view 와 같은 범위만)
+// GET ?t=학생토큰 → iCalendar(.ics). 학생 링크 토큰으로 일정만 (student_calendar: 줌 링크·암호 없음)
 // 수업 회차 날짜는 학생 화면과 똑같이 계산하려고 사이트의 lib/util.js(U.sessions, 공휴일)를 그대로 씀
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -31,7 +31,7 @@ Deno.serve(async req => {
   if (token.length < 12) return new Response('not found', { status: 404 });
   const key = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const db = createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false } });
-  const { data, error } = await db.rpc('student_view', { p_token: token });
+  const { data, error } = await db.rpc('student_calendar', { p_token: token });
   if (error || !data || !data.student) return new Response('not found', { status: 404 });
   const { sessions } = await util();
 
@@ -47,7 +47,7 @@ Deno.serve(async req => {
     if (c.archived || !c.start || !c.end) continue;
     const ss: string[] = sessions(c);
     ss.forEach((d, i) => {
-      const desc = [c.instructor && `강사 ${c.instructor}`, c.zoom?.url && `실시간 수업: ${c.zoom.url}${c.zoom.pw ? ' (암호 ' + c.zoom.pw + ')' : ''}`].filter(Boolean).join('\n');
+      const desc = c.instructor ? `강사 ${c.instructor}` : ''; // 줌 링크·암호는 넣지 않음 (구독 주소는 확인 번호 없이 열림)
       ev(`c-${c.id}-${d}`, [`DTSTART:${utc(d, c.start)}`, `DTEND:${utc(d, c.end)}`], `${c.name} ${i + 1}/${ss.length}회`,
         [...(c.room ? [`LOCATION:${esc(c.room)}`] : []), ...(desc ? [`DESCRIPTION:${esc(desc)}`] : []),
           ...alarm('-PT2H', `${c.name} 2시간 뒤 수업`), ...(i === 0 ? alarm('-P3D', `${c.name} 3일 뒤 개강`) : [])]);

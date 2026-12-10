@@ -768,7 +768,7 @@
         <p class="muted" style="margin-top:0">이 링크를 받은 학생은 로그인 없이 <b>본인의 수업 일정, 로드맵, 시험, 할 일, 출석률</b>만 볼 수 있어요. 연락처와 상담 기록은 보이지 않아요.</p>
         <input class="in" readonly value="${esc(url)}" onclick="this.select()">
         <div class="row" style="margin-top:10px"><button class="btn primary" data-act="copy" data-v="${esc(url)}">링크 복사</button><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">열어보기</a><button class="btn danger" data-act="token-new" data-id="${s.id}">새 링크 만들기</button></div>
-        <p class="faint">링크가 다른 사람에게 퍼졌거나 수료한 학생이면 새 링크를 만드세요. 이전 링크는 바로 막혀요.</p>
+        <p class="faint">${String(s.phone || '').replace(/\D/g, '').length >= 4 ? '처음 열 때 <b>휴대폰 뒷 4자리</b>로 본인 확인을 해요.' : '<b style="color:var(--red)">휴대폰 번호가 없어서 확인 번호 없이 열려요.</b> 연락처를 넣어 주세요.'} 링크가 다른 사람에게 퍼졌거나 수료한 학생이면 새 링크를 만드세요. 이전 링크는 바로 막혀요.</p>
       </div></section>
       <section class="card"><div class="card-head"><h3>개강 안내 문구</h3><span class="faint">수업을 고르면 날짜 · 시간 · 강의장 · 출석일 · 학생 링크가 들어간 문구가 만들어져요</span></div><div class="card-body">
         ${myClasses.length ? `<div class="list">${myClasses.map(c => `<div class="li"><div class="main"><div class="t">${esc(c.name)}</div><div class="faint">${fmt(c.startDate)} ~ ${fmt(c.endDate)} · ${esc(classTime(c))}${classEnded(c) ? ' · 종료' : ''}</div></div><button class="btn sm primary" data-act="notice" data-sid="${s.id}" data-cid="${c.id}">개강 안내</button></div>`).join('')}</div>` : '<div class="faint">개강 안내문을 보낼 수업이 없어요. (국비 과정은 안내문이 없어요)</div>'}

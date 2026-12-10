@@ -150,6 +150,10 @@
     const ui = { month: t.slice(0, 7), sel: t, view: 'cal', filter: 'all' };
     try { const v = localStorage.getItem('haksa-stu-view'); if (v === 'list' || v === 'cal') ui.view = v; } catch (e) {}
     let data, byDate, items;
+    // 확인 번호(휴대폰 뒷 4자리): 한 번 맞히면 이 기기에 기억
+    const PK = 'haksa-pin:' + token;
+    let pin = '';
+    try { pin = localStorage.getItem(PK) || ''; } catch (e) {}
 
     function notFound(msg) {
       app.innerHTML = `<div class="card card-pad" style="margin:40px auto;max-width:420px;text-align:center"><div class="brand-mark" style="margin:0 auto 12px">대</div><h2 style="font-size:18px">${esc(msg)}</h2><p class="faint">담당 멘토에게 새 링크를 요청하세요.</p></div>`;
@@ -406,7 +410,7 @@
         const box = b.closest('[data-survey]'), score = Number(box.dataset.score || 0);
         if (!score) { alert('별점을 골라 주세요'); return; }
         b.disabled = true;
-        Store.studentSurvey(token, b.dataset.cid, b.dataset.kind, score, box.querySelector('textarea').value.trim())
+        Store.studentSurvey(token, b.dataset.cid, b.dataset.kind, score, box.querySelector('textarea').value.trim(), pin)
           .then(() => { data.surveys = (data.surveys || []).concat({ classId: b.dataset.cid, kind: b.dataset.kind }); render(); alert('보내 주셔서 고마워요!'); })
           .catch(() => { b.disabled = false; alert('보내지 못했어요. 잠시 후 다시 시도해 주세요.'); });
         return;
@@ -415,8 +419,8 @@
         const f = document.getElementById('req-form'), v = k => f.querySelector(`[name=${k}]`).value.trim();
         if (!v('date') || !v('text')) { alert('날짜와 내용을 넣어 주세요'); return; }
         b.disabled = true;
-        Store.studentRequestMeeting(token, v('date'), v('time'), v('text'))
-          .then(() => Store.studentView(token)).then(d => { data.meetings = d.meetings; render(); alert('신청했어요. 멘토가 확인하고 연락드릴게요.'); })
+        Store.studentRequestMeeting(token, v('date'), v('time'), v('text'), pin)
+          .then(() => Store.studentView(token, pin)).then(d => { data.meetings = d.meetings; render(); alert('신청했어요. 멘토가 확인하고 연락드릴게요.'); })
           .catch(err => { b.disabled = false; alert(/too many/.test(err && err.message) ? '확인을 기다리는 신청이 3개 있어요. 멘토 확인 후 다시 신청해 주세요.' : '신청하지 못했어요. 날짜(오늘~60일 안)와 내용을 확인해 주세요.'); });
         return;
       }
@@ -433,21 +437,51 @@
       const id = e.target.dataset.task;
       if (!id) return;
       try {
-        await Store.studentSetTask(token, id, e.target.checked);
+        await Store.studentSetTask(token, id, e.target.checked, pin);
         const k = data.tasks.find(x => x.id === id);
         if (k) k.done = e.target.checked;
         build(); render();
       } catch (err) { e.target.checked = !e.target.checked; alert('저장하지 못했어요. 잠시 후 다시 시도해주세요.'); }
     });
 
+    function askPin(state) {
+      const msg = { wrong: '번호가 맞지 않아요. 다시 입력해 주세요.', locked: '여러 번 틀려서 10분 동안 잠겼어요. 잠시 후 다시 시도해 주세요.' }[state] || '';
+      app.innerHTML = `<form id="pin-form" class="card card-pad" style="margin:40px auto;max-width:360px;text-align:center">
+        <div class="brand-mark" style="margin:0 auto 12px">대</div>
+        <h2 style="font-size:18px">본인 확인</h2>
+        <label for="pin-in" style="display:block;margin:8px 0">휴대폰 번호 <b>뒷 4자리</b>를 입력해 주세요<br><span class="faint">예: 010-1234-5678 → 5678</span></label>
+        <input id="pin-in" class="input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="숫자 4자리" style="text-align:center;font-size:20px;letter-spacing:6px" ${state === 'locked' ? 'disabled' : ''} required>
+        ${msg ? `<p role="alert" style="color:var(--red);margin:8px 0 0">${msg}</p>` : ''}
+        <button class="btn primary" style="width:100%;margin-top:12px" ${state === 'locked' ? 'disabled' : ''}>확인</button>
+        <p class="faint" style="margin-top:10px">번호가 바뀌었거나 모르겠으면 담당 멘토에게 문의하세요.</p>
+      </form>`;
+      const f = document.getElementById('pin-form'), inp = document.getElementById('pin-in');
+      if (state !== 'locked') inp.focus();
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const v = inp.value.replace(/\D/g, '');
+        if (v.length !== 4) { inp.focus(); return; }
+        pin = v; load();
+      });
+    }
+
+    function load() {
+      Store.studentView(token, pin).then(d => {
+        if (d && d.pin) { try { localStorage.removeItem(PK); } catch (e) {} pin = ''; return askPin(d.pin); }
+        if (!d || !d.student) return notFound('열 수 없는 링크예요');
+        if (pin) try { localStorage.setItem(PK, pin); } catch (e) {}
+        start(d);
+      }).catch(() => notFound('잠시 연결이 원활하지 않아요'));
+    }
+
     if (!token) return notFound('학생 전용 링크로 들어와 주세요');
-    Store.studentView(token).then(d => {
-      if (!d || !d.student) return notFound('열 수 없는 링크예요');
+    load();
+    function start(d) {
       data = d;
       data.classes = (data.classes || []).filter(c => !c.archived);
       document.title = `${d.student.name} · 학습 캘린더`;
       build(); render();
-    }).catch(() => notFound('잠시 연결이 원활하지 않아요'));
+    }
   })();
   </script>
 </body>

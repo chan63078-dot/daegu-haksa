@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "haksa-static",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "http-server", "public", "-p", "5180", "-c-1", "-s"],
+      "port": 5180
+    }
+  ]
+}
