@@ -446,11 +446,11 @@
 
     function askPin(state) {
       const msg = { wrong: '번호가 맞지 않아요. 다시 입력해 주세요.', locked: '여러 번 틀려서 10분 동안 잠겼어요. 잠시 후 다시 시도해 주세요.' }[state] || '';
-      app.innerHTML = `<form id="pin-form" class="card card-pad" style="margin:40px auto;max-width:360px;text-align:center">
+      app.innerHTML = `<form id="pin-form" class="card card-pad" style="margin:40px auto;max-width:360px;width:calc(100% - 32px);text-align:center">
         <div class="brand-mark" style="margin:0 auto 12px">대</div>
         <h2 style="font-size:18px">본인 확인</h2>
         <label for="pin-in" style="display:block;margin:8px 0">휴대폰 번호 <b>뒷 4자리</b>를 입력해 주세요<br><span class="faint">예: 010-1234-5678 → 5678</span></label>
-        <input id="pin-in" class="input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="숫자 4자리" style="text-align:center;font-size:20px;letter-spacing:6px" ${state === 'locked' ? 'disabled' : ''} required>
+        <input id="pin-in" class="in" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="숫자 4자리" style="text-align:center;font-size:20px;letter-spacing:6px;height:48px" ${state === 'locked' ? 'disabled' : ''} required>
         ${msg ? `<p role="alert" style="color:var(--red);margin:8px 0 0">${msg}</p>` : ''}
         <button class="btn primary" style="width:100%;margin-top:12px" ${state === 'locked' ? 'disabled' : ''}>확인</button>
         <p class="faint" style="margin-top:10px">번호가 바뀌었거나 모르겠으면 담당 멘토에게 문의하세요.</p>
