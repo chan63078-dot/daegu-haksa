@@ -79,6 +79,10 @@ Deno.serve(async req => {
   if (!serviceKey) return reply(500, { error: '서버 설정(관리자 키)을 찾지 못했어요' });
   const db = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, { auth: { persistSession: false } });
 
+  // 공개 키로는 누구나 부를 수 있으니, 예약 작업(pg_cron)만 아는 비밀값(vault zoom_cron_secret)을 확인
+  const { data: allowed } = await db.rpc('zoom_cron_secret_ok', { p: req.headers.get('x-cron-secret') || '' });
+  if (allowed !== true) return reply(401, { error: 'not allowed' });
+
   try {
     const token = await zoomToken();
     const isDay = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);

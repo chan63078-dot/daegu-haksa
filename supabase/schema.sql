@@ -233,3 +233,12 @@ grant execute on function public.submit_lead(text, text, text, text) to anon, au
 
 -- 2026-12-10: 직원 전용·내부 판단 함수는 로그인 안 한 사용자(anon)가 못 부르게 (학생 화면용 student_*, submit_lead 는 그대로)
 revoke execute on function public.class_set_recordings(text, jsonb), public.class_set_zoom(text, jsonb), public.haksa_can_edit_class_links(text), public.haksa_can_see_row(text, text), public.haksa_can_see_student(text), public.haksa_division(text), public.haksa_me(), public.haksa_read_ok(text, text, text, text), public.haksa_write_ok(text, text, text, text) from public, anon;
+
+-- zoom-recordings: 예약 작업(pg_cron)만 아는 비밀값으로 호출 확인 (공개 키만으로는 401)
+-- 비밀값은 vault 'zoom_cron_secret' 에 있음. cron 헤더에 x-cron-secret 로 붙임.
+create or replace function public.zoom_cron_secret_ok(p text) returns boolean
+language sql security definer set search_path = '' stable as $$
+  select coalesce(p, '') <> '' and exists (select 1 from vault.decrypted_secrets where name = 'zoom_cron_secret' and decrypted_secret = p)
+$$;
+revoke execute on function public.zoom_cron_secret_ok(text) from public, anon, authenticated;
+grant execute on function public.zoom_cron_secret_ok(text) to service_role;
