@@ -37,6 +37,7 @@ n = U.noteSet(U.noteSet(n, '휴강', []), '보강', []);
 ok('noteSet 모두 지움', n === '격주 요일: 월수금 / 월수 / 강사 교체', n);
 c = { days: [1, 3], startDate: '2027-04-14', endDate: '2027-05-12', note: U.noteSet(U.noteSet('', '휴강', ['2027-05-03', '2027-05-05']), '보강', ['2027-04-30']) };
 ok('noteSet 결과를 회차가 읽음', md(U.sessions(c)) === '4/14,4/19,4/21,4/26,4/28,4/30,5/10,5/12', md(U.sessions(c)));
+ok('뒤에 오는 수업일은 요일로 안 읽음', JSON.stringify(U.weekPatterns('격주 요일: 화목 / 화목금 / 수업일: 01/14,19')) === '[[2,4],[2,4,5]]');
 ok('격주 아님', U.weekPatterns('휴강: 10/05') === null && U.weekPatterns('격주 요일: 월수금') === null);
 
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');

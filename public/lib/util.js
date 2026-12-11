@@ -126,7 +126,7 @@
   // 비고의 "격주 요일: 월수금 / 월수" (또는 "월수금월수") → 주마다 번갈아 가는 요일 묶음 [[1,3,5],[1,3]]
   // 개강일이 있는 주(월요일 시작)가 첫 번째 묶음
   function weekPatterns(note) {
-    const m = String(note || '').match(/격주\s*요일\s*:?\s*([일월화수목금토\s\/]+)/);
+    const m = String(note || '').match(/격주\s*요일\s*:?((?:[\s\/]*[일월화수목금토]+(?![가-힣]))+)/);  // 뒤 칸 "수업일"의 '수'는 요일이 아님
     if (!m) return null;
     const ord = ch => '월화수목금토일'.indexOf(ch);
     const groups = [];
