@@ -3,13 +3,14 @@
 //
 // 규칙
 // - 수업의 줌 회의 ID + 녹화 날짜(한국 시간)가 수업 기간 안이면 그 날짜 회차에 넣음
-// - 수업 중에는 녹화 중인 링크를 미리 넣음(auto), 끝난 뒤엔 수업 시간 절반 이상 녹화 중 가장 긴 것으로 확정
+// - 수업 중에는 녹화 중인 링크를 미리 넣음(auto), 끝난 뒤엔 10분 이상 녹화를 모두 합쳐 수업 시간 절반 이상이면 확정
 // - 손으로 넣은 링크(auto 표시 없음)는 건드리지 않음
 // - 넣은 녹화본은 '보기 권한자 다운로드 가능'을 끔
 //
 // 요청 본문(JSON, 선택): { days?: 기본 2 (최대 30), dry?: true 면 저장 없이 결과만,
 //   from?/to?: 'YYYY-MM-DD' (최대 한 달), allOff?: true 면 기간 안 모든 녹화본 다운로드 끄기만 }
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { finishedParts } from './pick.ts';
 
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body, null, 2), { status, headers: { 'Content-Type': 'application/json' } });
@@ -144,15 +145,15 @@ Deno.serve(async req => {
       if (had.url && !had.auto) continue; // 손으로 넣은 링크는 그대로
       const need = Math.floor((mins(c.end) - mins(c.start)) / 2);
       const sorted = list.map(m => ({ m, len: recMinutes(m), live: inProgress(m) })).sort((a, b) => b.len - a.len);
-      const done = sorted.find(x => !x.live && x.len >= need && x.m.share_url);
-      // 수업 중(당일, 종료 30분 전까지)이면 녹화 중인 링크를 미리 넣음 → 끝난 뒤 실행에서 가장 긴 녹화로 확정
+      // 회의가 끊겨 녹화가 나뉜 날: 끝난 녹화를 합친 길이로 판단해 시작 순서대로 모두 넣음
+      const finished = finishedParts(sorted, need), done = finished.length > 0;
+      // 수업 중(당일, 종료 30분 전까지)이면 녹화 중인 링크를 미리 넣음 → 끝난 뒤 실행에서 확정
       const during = d === today && nowMin <= mins(c.end) + 30;
       const early = during && !had.url ? (sorted.find(x => x.live && x.m.share_url) || sorted.find(x => x.m.share_url)) : undefined;
-      const best = done || early;
+      const best = done ? finished[0] : early;
       let entry;
       if (best) {
-        // 회의가 끊겨 녹화가 나뉜 날: 끝난 녹화 중 10분 이상인 것을 시작 순서대로 모두 (1부, 2부…)
-        const parts = done ? sorted.filter(x => !x.live && x.len >= 10 && x.m.share_url).sort((a, b) => Date.parse(a.m.start_time) - Date.parse(b.m.start_time)) : [best];
+        const parts = done ? finished : [best];
         // 줌 share_url 은 부를 때마다 뒤쪽 토큰이 바뀌므로 녹화 uuid 로 같은 녹화인지 봄
         const rid = parts.map(x => x.m.uuid).join(',');
         // 같은 녹화면 건너뜀. 단 수업 중 미리 넣은 것(final 없음)은 끝난 뒤 한 번 더 써서 암호를 채움
@@ -186,7 +187,7 @@ Deno.serve(async req => {
       next.recordings = { ...cur, [d]: entry };
       next.updatedAt = new Date().toISOString();
       changed.set(c.id, next);
-      report.push({ class: c.name, date: d, minutes: best?.len ?? sorted[0].len, parts: entry.more ? entry.more.length + 1 : undefined, url: !!entry.url, early: !!(best && best === early && !done), replaced: !!had.url, note: entry.url ? undefined : entry.note, pw: entry.url ? !!entry.note : undefined });
+      report.push({ class: c.name, date: d, minutes: done ? finished.reduce((s, x) => s + x.len, 0) : best?.len ?? sorted[0].len, parts: entry.more ? entry.more.length + 1 : undefined, url: !!entry.url, early: !!(best && best === early && !done), replaced: !!had.url, note: entry.url ? undefined : entry.note, pw: entry.url ? !!entry.note : undefined });
     }
 
     if (!dry && changed.size) {
