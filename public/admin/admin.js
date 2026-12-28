@@ -845,7 +845,7 @@
   function pagePlan() {
     const p = ui.plan, t = today();
     const br = p.branch || '';
-    const list = sortBy((br ? Store.all('branchClasses').filter(c => c.branch === br) : Store.all('classes')).filter(c => !classEnded(c) && c.startDate), c => (c.startDate || '') + c.name);
+    const list = sortBy((br === 'all' ? Store.all('classes').concat(Store.all('branchClasses')) : br ? Store.all('branchClasses').filter(c => c.branch === br) : Store.all('classes')).filter(c => !classEnded(c) && c.startDate), c => (c.startDate || '') + c.name);
     return `<div class="page-head"><div><h1>시간표 짜기</h1><p>상담할 때 들을 수업을 고르면 엑셀 시간표 모양으로 나열돼요. 인쇄하거나 엑셀로 받아서 안내하세요</p></div>
       <div class="row"><button class="btn" data-act="plan-clear">비우기</button><button class="btn" data-act="plan-print">인쇄 · PDF</button><button class="btn" data-act="plan-quote" title="견적서 엑셀의 견적계산 시트 B9 칸에 붙여넣으세요">견적서용 복사</button><button class="btn primary" data-act="plan-xls">엑셀 받기</button></div></div>
       <div style="display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:16px;align-items:start" class="plan-wrap">
@@ -856,10 +856,10 @@
             ${field('상담일', `<input class="in" type="date" data-plan="date" value="${esc(p.date)}">`)}
             ${field('상담자 (시간표 아래 이름)', `<input class="in" data-plan="consultant" value="${esc(planConsultant())}" placeholder="예: 홍길동 부장">`)}
           </div>
-          <div class="row" style="margin-top:14px;gap:8px;align-items:center"><span class="faint">지점</span><select class="in" data-change="plan-branch" style="flex:1">${[['', '대구 (우리 지점)']].concat(BRANCHES.map(b => [b, b])).map(([v, l]) => `<option value="${esc(v)}" ${v === br ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+          <div class="row" style="margin-top:14px;gap:8px;align-items:center"><span class="faint">지점</span><select class="in" data-change="plan-branch" style="flex:1">${[['', '대구 (우리 지점)'], ['all', '계열통합 (전체 지점)']].concat(BRANCHES.map(b => [b, b])).map(([v, l]) => `<option value="${esc(v)}" ${v === br ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
           <div class="faint" style="margin:10px 0 6px">수업 고르기 (${list.length}개 중 · 고른 수업 <b id="plan-n">${p.ids.length}</b>개, 지점을 바꿔도 유지돼요)</div>
           <input class="in" type="search" placeholder="수업 검색 (예: 파이썬, 주말, B[10층])" data-class-q style="margin-bottom:8px">
-          <div style="max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 12px">${list.map(c => `<label class="li check" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c), c.startDate].join(' ').toLowerCase().replace(/\s/g, ''))}" style="padding:8px 0"><input type="checkbox" data-change="plan-pick" value="${c.id}" ${p.ids.includes(c.id) ? 'checked' : ''}><div class="main"><div class="t" style="font-weight:600">${esc(c.name)}${c.startDate > t ? '' : ' <span class="pill green">진행 중</span>'}</div><div class="s">${classPeriod(c)} · ${classTime(c)} · ${esc(c.room || '')}</div></div></label>`).join('')}</div>
+          <div style="max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 12px">${list.map(c => `<label class="li check" data-class-item="${esc([c.branch || '대구', c.name, c.room, c.instructor, classTime(c), c.startDate].join(' ').toLowerCase().replace(/\s/g, ''))}" style="padding:8px 0"><input type="checkbox" data-change="plan-pick" value="${c.id}" ${p.ids.includes(c.id) ? 'checked' : ''}><div class="main"><div class="t" style="font-weight:600">${br === 'all' ? `<span class="pill outline">${esc(c.branch || '대구')}</span> ` : ''}${esc(c.name)}${c.startDate > t ? '' : ' <span class="pill green">진행 중</span>'}</div><div class="s">${classPeriod(c)} · ${classTime(c)} · ${esc(c.room || '')}</div></div></label>`).join('')}</div>
         </div></section>
         <section class="card" style="overflow:auto"><div class="card-body" id="plan-sheet">${p.ids.length ? planSheet() : '<div class="empty">왼쪽에서 수업을 고르면 여기에 시간표가 나와요</div>'}</div></section>
       </div>`;
