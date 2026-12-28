@@ -823,7 +823,8 @@
     const slots = kind => {
       const m = {};
       picked.filter(c => weekend(c) === kind).forEach(c => { const k = `${c.start || ''}~${c.end || ''}`; (m[k] = m[k] || []).push(c); });
-      return Object.keys(m).sort().map(k => [k, m[k]]);
+      const keys = Object.keys(m).sort(), cols = U.planColumns(keys.map(k => m[k]));
+      return keys.map((k, i) => [k, cols[i]]);
     };
     const wk = slots(false), we = slots(true);
     const n = Math.max(5, ...wk.concat(we).map(x => x[1].length));
@@ -1729,8 +1730,8 @@
       const w = window.open('', '_blank');
       if (!w) return toast('팝업이 막혀 있어요. 이 사이트의 팝업을 허용해 주세요');
       w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(planFile())}</title><style>@page{size:A4 landscape;margin:10mm}body{margin:0}tr{break-inside:avoid}</style>${planSheet()}<script>
-        // A4 가로(여백 10mm) 한 장에 맞게 축소: 277×190mm ≈ 1040×710px. 너무 작아지면(50% 미만) 2장으로 둠
-        onload=()=>{const t=document.querySelector('table');document.body.style.zoom=Math.max(.5,Math.min(1,1040/t.offsetWidth,710/t.offsetHeight));print()}<\/script>`);
+        // A4 가로(여백 10mm) 한 장에 맞게 축소: 277×190mm ≈ 1040×710px. 세로가 길어 50% 미만이 되면 2장으로 두되, 가로는 잘리지 않게 항상 맞춤
+        onload=()=>{const t=document.querySelector('table');document.body.style.zoom=Math.min(1,1040/t.offsetWidth,Math.max(.5,710/t.offsetHeight));print()}<\/script>`);
       w.document.close();
     },
     'plan-quote': async () => {

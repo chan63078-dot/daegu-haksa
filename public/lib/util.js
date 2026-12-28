@@ -178,5 +178,19 @@
     return parts.join(' / ');
   }
 
-  window.U = { HOLIDAYS, offDates, weekPatterns, sessions, noteSet, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
+  // 시간표 짜기 배열: 행(시간대)마다 수업을 날짜 순서에 맞는 칸에 놓음. rows = [[수업…]…] → [[수업|undefined…]…]
+  // 이미 놓은 수업이 끝나는 날부터 개강하는 수업은 모든 행에서 다음 칸으로 넘어감
+  function planColumns(rows) {
+    const all = rows.flatMap((list, r) => list.map(c => ({ c, r }))).sort((a, b) => (a.c.startDate || '') < (b.c.startDate || '') ? -1 : (a.c.startDate || '') > (b.c.startDate || '') ? 1 : 0);
+    const out = rows.map(() => []);
+    let base = 0, end = '9999', used = rows.map(() => 0);
+    for (const { c, r } of all) {
+      if ((c.startDate || '') >= end) { base += Math.max(...used); end = '9999'; used = rows.map(() => 0); }
+      out[r][base + used[r]++] = c;  // 같은 시기·같은 시간대가 겹치면 옆 칸
+      if (c.endDate && c.endDate < end) end = c.endDate;
+    }
+    return out;
+  }
+
+  window.U = { planColumns, HOLIDAYS, offDates, weekPatterns, sessions, noteSet, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
 })();
