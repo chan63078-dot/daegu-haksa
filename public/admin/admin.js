@@ -1984,18 +1984,19 @@
       const v = vals(document.getElementById('rec-form'));
       const rec = {};
       const bad = [];
+      let latest;
+      try { latest = await Store.latestRecordings(c.id); }
+      catch (e) { console.warn(e); return toast('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요'); }
       U.sessions(c).forEach(d => {
         let url = (v['url-' + d] || '').trim(), note = (v['note-' + d] || '').trim();
         // 링크 칸에 암호까지 같이 들어 있으면 나눠서 저장
         if (/\s/.test(url)) { const sp = splitRecording(url); if (sp.url) { url = sp.url; if (sp.pw && !note) note = sp.pw; } }
-        if (!url && !note) return;
         if (url && !/^https?:\/\/\S+$/i.test(url)) { bad.push(fmt(d)); return; }
-        const old = (c.recordings || {})[d] || {};
-        // 1부 링크를 그대로 두면 자동으로 들어온 2부 이후도 유지 (1부를 바꾸면 손으로 넣은 것으로 보고 뺌)
-        rec[d] = old.more && old.url === url ? { url, note, more: old.more } : { url, note };
+        const r = U.mergeRecording((c.recordings || {})[d], latest[d], url, note);
+        if (r) rec[d] = r;
       });
       if (bad.length) return toast(`링크는 https:// 로 시작해야 해요: ${bad.join(', ')}`);
-      const before = Object.keys(c.recordings || {}).filter(d => (c.recordings[d] || {}).url).length;
+      const before = Object.values(latest).filter(r => (r || {}).url).length;
       try { await Store.setRecordings(c.id, rec); }
       catch (e) { console.warn(e); return toast('저장하지 못했어요. 담당 학생이 듣는 수업인지 확인해 주세요'); }
       const now = Object.values(rec).filter(r => r.url).length;

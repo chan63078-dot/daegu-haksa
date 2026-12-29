@@ -177,6 +177,13 @@
     },
 
     // 회차별 녹화본만 저장 (멘토도 담당 학생 수업이면 가능 — DB 함수가 권한 확인)
+    // 저장 직전의 녹화본 (화면을 열어 둔 사이 자동으로 들어온 것을 지우지 않도록)
+    async latestRecordings(classId) {
+      if (!live) return (db.classes.find(r => r.id === classId) || {}).recordings || {};
+      const { data, error } = await sb.from('items').select('data').eq('collection', 'classes').eq('id', classId).single();
+      if (error) throw error;
+      return data.data.recordings || {};
+    },
     async setRecordings(classId, rec) {
       const c = db.classes.find(r => r.id === classId);
       if (live) {

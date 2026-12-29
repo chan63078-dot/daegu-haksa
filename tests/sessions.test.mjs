@@ -53,5 +53,16 @@ ok('같은 시간대가 겹치면 옆 칸', got === 'A,B,D | C,-,E', got);
 got = show([[cl('A', '2027-01-08', ''), cl('B', '', '')], []]);
 ok('날짜가 비어도 빠지지 않음', got === 'B,A | ', got);
 
+// 녹화본 저장: 안 바꾼 칸은 자동 상태 유지, 바꾼 칸만 손으로 넣은 것
+const tmp = { url: 'https://z/t', note: '', auto: true, rid: '1' };
+const fin = { url: 'https://z/f', note: 'pw', auto: true, final: true, rid: '1', more: [{ url: 'https://z/2', note: 'p2' }] };
+const mr = (...a) => JSON.stringify(U.mergeRecording(...a));
+ok('안 바꾸면 자동 표시 유지', mr(tmp, tmp, tmp.url, '') === JSON.stringify(tmp));
+ok('열어 둔 사이 완성본이 들어오면 완성본 유지', mr(tmp, fin, tmp.url, '') === JSON.stringify(fin));
+ok('빈칸이던 날에 들어온 녹화본도 유지', mr(undefined, fin, '', '') === JSON.stringify(fin));
+ok('링크를 바꾸면 손으로 넣은 것', mr(fin, fin, 'https://z/new', 'x') === JSON.stringify({ url: 'https://z/new', note: 'x' }));
+ok('메모만 바꾸면 나머지 유지', mr(fin, fin, fin.url, 'x') === JSON.stringify({ ...fin, note: 'x' }));
+ok('둘 다 지우면 삭제', mr(fin, fin, '', '') === undefined);
+
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
 process.exit(fails ? 1 : 0);

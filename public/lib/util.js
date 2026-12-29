@@ -192,5 +192,14 @@
     return out;
   }
 
-  window.U = { planColumns, HOLIDAYS, offDates, weekPatterns, sessions, noteSet, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
+  // 녹화본 저장: 화면에서 안 바꾼 칸은 지금 저장된 값을 그대로(자동 표시·2부 포함), 링크를 바꾸면 손으로 넣은 것
+  // shown = 화면을 열 때 값, now = 저장 직전 값
+  function mergeRecording(shown, now, url, note) {
+    const s = shown || {};
+    if (url !== (s.url || '').trim()) return url || note ? { url, note } : undefined;
+    if (note === (s.note || '').trim()) return now;
+    return url || note ? { ...(now || s), note } : undefined;
+  }
+
+  window.U = { mergeRecording, planColumns, HOLIDAYS, offDates, weekPatterns, sessions, noteSet, roleLabel, SCOPE, parseCSV, readTextFile, STATUS, ONGOING, CATEGORIES, TRACKS, ROLES, LEAD_STATUS, ATT, DAYS, pad, iso, parse, today, addDays, diffDays, dow, fmt, fmtFull, dday, esc, classOn, statusOf, leadStatusOf, csv, download };
 })();
