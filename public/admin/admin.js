@@ -37,6 +37,7 @@
   const studentLink = s => `${ROOT}?t=${encodeURIComponent(s.token)}${Store.forceDemo ? '&demo' : ''}`;
   const examLast = e => e.examEnd || e.examDate || '';
   const examWhen = e => e.examEnd && e.examEnd !== e.examDate ? `${fmt(e.examDate)}~${fmt(e.examEnd)}` : fmt(e.examDate);
+  const classOld = c => !!c.endDate && c.endDate < addDays(today(), -7);  // 끝난 지 1주 넘음: 학생 화면 목록에서 숨김
   const classEnded = c => !!c.archived || (!!c.endDate && c.endDate < today());
   const classPeriod = c => (c.startDate ? `${fmt(c.startDate)}~${fmt(c.endDate)}` : '기간 미정');
   const classTime = c => `${(c.days || []).map(d => DAYS[d]).join('·') || '요일 미정'} ${esc(c.start || '')}~${esc(c.end || '')}`;
@@ -428,7 +429,7 @@
       ${field('상태', `<select class="in" name="status">${STATUS.map(x => opt(x.key, x.label, s.status || 'active')).join('')}</select>`)}
       ${field('한 줄 목표', input('goal', s.goal, 'placeholder="예: 정보처리기사 → 공기업 전산직"'), 'full')}
       ${field('수강 수업', classes.length
-        ? `<input class="in" type="search" placeholder="수업 검색 (예: 파이썬, ALEPH, 주말)" data-class-q style="margin-bottom:8px"><div style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 12px">${sortBy(classes, c => (c.startDate || '') + c.name).map(c => `<label class="li check" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c)].join(' ').toLowerCase().replace(/\s/g, ''))}" style="padding:8px 0"><input type="checkbox" name="classIds" data-multi value="${c.id}" ${(s.classIds || []).includes(c.id) ? 'checked' : ''}><div class="main"><div class="t" style="font-weight:600">${esc(c.name)}</div><div class="s">${classPeriod(c)} · ${classTime(c)} · ${esc(c.room || '')}</div></div></label>`).join('')}</div>`
+        ? `<input class="in" type="search" placeholder="수업 검색 (예: 파이썬, ALEPH, 주말)" data-class-q style="margin-bottom:8px"><div style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 12px">${sortBy(classes, c => (c.startDate || '') + c.name).map(c => `<label class="li check${classOld(c) ? ' class-old' : ''}" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c)].join(' ').toLowerCase().replace(/\s/g, ''))}" style="padding:8px 0"><input type="checkbox" name="classIds" data-multi value="${c.id}" ${(s.classIds || []).includes(c.id) ? 'checked' : ''}><div class="main"><div class="t" style="font-weight:600">${esc(c.name)}</div><div class="s">${classPeriod(c)} · ${classTime(c)} · ${esc(c.room || '')}</div></div></label>`).join('')}</div>`
         : `<div class="faint">아직 등록된 수업이 없어요. ${isLead() ? '<a href="#/classes" data-close-modal>수업</a>에서 수업을 추가하거나 시간표 파일로 한꺼번에 등록한 뒤 고를 수 있어요.' : '팀장님께 수업 등록을 요청하세요.'}</div>`, 'full')}
     </div>`;
   }
@@ -634,16 +635,17 @@
 
   function stuClass(s) {
     const classes = Store.all('classes');
-    const mine = classes.filter(c => (s.classIds || []).includes(c.id));
+    const mine = classes.filter(c => (s.classIds || []).includes(c.id)), old = mine.filter(classOld);
+    const rows = list => `<div class="list">${sortBy(list, c => c.startDate || '').map(c => { const t = today(); const st = classEnded(c) ? ['', '종료'] : (c.startDate || '') > t ? ['amber', '개강 예정 ' + dday(c.startDate)] : ['green', '수강 중']; return `<a class="li" href="#/classes/${c.id}"><span class="pill ${st[0]}">${st[1]}</span><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}</div>${c.note ? `<div class="s">${esc(c.note)}</div>` : ''}</div></a>`; }).join('')}</div>`;
     return `<div class="grid g2" style="align-items:start">
       <section class="card"><div class="card-head"><h3>수강 수업</h3>${isLead() ? `<button class="btn sm" data-act="class-new" data-for="${s.id}">+ 새 수업 만들기</button>` : ''}</div><div class="card-body">
         ${classes.some(c => !classEnded(c)) ? '' : `<div class="faint" style="margin-bottom:8px">진행 중인 수업이 없어요. ${isLead() ? '오른쪽 위 버튼이나 수업 메뉴의 "시간표 파일로 등록"으로 먼저 수업을 만들어 주세요.' : '팀장님께 수업 등록을 요청하세요.'}</div>`}
         <input class="in" type="search" placeholder="수업 검색 (예: 파이썬, 주말, 강사 이름)" aria-label="수업 검색" data-class-q style="margin-bottom:8px">
-        <div class="list">${sortBy(classes.filter(c => !classEnded(c) || (s.classIds || []).includes(c.id)), c => ((s.classIds || []).includes(c.id) ? '0' : '1') + (c.startDate || '') + c.name).map(c => `<label class="li check" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c)].join(' ').toLowerCase().replace(/\s/g, ''))}"><input type="checkbox" data-change="stu-class" data-id="${s.id}" value="${c.id}" ${(s.classIds || []).includes(c.id) ? 'checked' : ''}><div class="main"><div class="t">${esc(c.name)}${classEnded(c) ? ' <span class="pill">종료</span>' : ''}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}${c.instructor ? ' · ' + esc(c.instructor) : ''}</div></div></label>`).join('')}</div>
+        <div class="list">${sortBy(classes.filter(c => !classEnded(c) || (!classOld(c) && (s.classIds || []).includes(c.id))), c => ((s.classIds || []).includes(c.id) ? '0' : '1') + (c.startDate || '') + c.name).map(c => `<label class="li check" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c)].join(' ').toLowerCase().replace(/\s/g, ''))}"><input type="checkbox" data-change="stu-class" data-id="${s.id}" value="${c.id}" ${(s.classIds || []).includes(c.id) ? 'checked' : ''}><div class="main"><div class="t">${esc(c.name)}${classEnded(c) ? ' <span class="pill">종료</span>' : ''}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}${c.instructor ? ' · ' + esc(c.instructor) : ''}</div></div></label>`).join('')}</div>
       </div></section>
       <section class="card" style="min-width:0"><div class="card-head"><h3>수강 일정</h3></div><div class="card-body">
         ${miniPlan(mine)}
-        ${mine.length ? `<div class="list">${sortBy(mine, c => c.startDate || '').map(c => { const t = today(); const st = classEnded(c) ? ['', '종료'] : (c.startDate || '') > t ? ['amber', '개강 예정 ' + dday(c.startDate)] : ['green', '수강 중']; return `<a class="li" href="#/classes/${c.id}"><span class="pill ${st[0]}">${st[1]}</span><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}</div>${c.note ? `<div class="s">${esc(c.note)}</div>` : ''}</div></a>`; }).join('')}</div>` : '<div class="faint">연결된 수업이 없어요. 왼쪽에서 체크하세요.</div>'}
+        ${mine.length ? `${rows(mine.filter(c => !classOld(c)))}${old.length ? `<details style="margin-top:10px"><summary class="faint" style="cursor:pointer">끝난 수업 ${old.length}개 보기</summary>${rows(old)}</details>` : ''}` : '<div class="faint">연결된 수업이 없어요. 왼쪽에서 체크하세요.</div>'}
       </div></section>
       <section class="card" style="grid-column:1/-1"><div class="card-head"><h3>집에서 학습 계획</h3><span class="faint">학생 화면 달력에 '집에서 학습'으로 표시돼요 (공휴일 제외 회차 자동 계산)</span></div><div class="card-body">
         ${(s.plans || []).length ? `<div class="list">${s.plans.map((p, i) => `<div class="li"><span class="pill amber">집에서</span><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${classPeriod(p)} · ${(p.days || []).map(d => DAYS[d]).join('·')} · ${U.sessions(p).length}회${p.note ? ' · ' + esc(p.note) : ''}</div></div><button class="btn ghost sm" data-act="plan-del" data-id="${s.id}" data-i="${i}">삭제</button></div>`).join('')}</div>` : '<div class="faint">아직 계획이 없어요. 예: 파이썬 용어집 정독(월·화), 인강 자바(월·수·금)</div>'}
@@ -764,7 +766,7 @@
 
   function stuLink(s) {
     const url = studentLink(s);
-    const myClasses = sortBy(Store.all('classes').filter(c => (s.classIds || []).includes(c.id) && !c.gov), c => (classEnded(c) ? '1' : '0') + (c.startDate || ''));
+    const myClasses = sortBy(Store.all('classes').filter(c => (s.classIds || []).includes(c.id) && !c.gov && !classOld(c)), c => (classEnded(c) ? '1' : '0') + (c.startDate || ''));
     return `<div class="grid g2" style="align-items:start">
       <section class="card"><div class="card-head"><h3>학생 전용 링크</h3></div><div class="card-body">
         <p class="muted" style="margin-top:0">이 링크를 받은 학생은 로그인 없이 <b>본인의 수업 일정, 로드맵, 시험, 할 일, 출석률</b>만 볼 수 있어요. 연락처와 상담 기록은 보이지 않아요.</p>
