@@ -270,4 +270,13 @@ div.tt-block { cursor: pointer; }
 .tt-block b { font-size: 12.5px; font-weight: 700; display: block; }
 .tt-block span { color: var(--ink-2); font-size: 11.5px; }
 .tt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
+.mini-plan { overflow-x: auto; margin-bottom: 14px; }
+.mini-plan table { border-collapse: collapse; font-size: 11px; line-height: 1.45; }
+.mini-plan th, .mini-plan td { border: 1px solid var(--line); }
+.mini-plan th { background: var(--surface-2); padding: 4px 6px; white-space: nowrap; font-weight: 600; }
+.mini-plan td { min-width: 92px; vertical-align: top; }
+.mini-plan a { display: block; padding: 5px 6px; color: inherit; text-decoration: none; word-break: keep-all; }
+.mini-plan a:hover { background: var(--surface-2); }
+.mini-plan b, .mini-plan span { display: block; }
+.mini-plan span { color: var(--ink-3); white-space: nowrap; }
 @media (max-width: 760px) { .plan-wrap { grid-template-columns: 1fr !important; } }

@@ -641,7 +641,8 @@
         <input class="in" type="search" placeholder="수업 검색 (예: 파이썬, 주말, 강사 이름)" aria-label="수업 검색" data-class-q style="margin-bottom:8px">
         <div class="list">${sortBy(classes.filter(c => !classEnded(c) || (s.classIds || []).includes(c.id)), c => ((s.classIds || []).includes(c.id) ? '0' : '1') + (c.startDate || '') + c.name).map(c => `<label class="li check" data-class-item="${esc([c.name, c.room, c.instructor, classTime(c)].join(' ').toLowerCase().replace(/\s/g, ''))}"><input type="checkbox" data-change="stu-class" data-id="${s.id}" value="${c.id}" ${(s.classIds || []).includes(c.id) ? 'checked' : ''}><div class="main"><div class="t">${esc(c.name)}${classEnded(c) ? ' <span class="pill">종료</span>' : ''}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}${c.instructor ? ' · ' + esc(c.instructor) : ''}</div></div></label>`).join('')}</div>
       </div></section>
-      <section class="card"><div class="card-head"><h3>수강 일정</h3></div><div class="card-body">
+      <section class="card" style="min-width:0"><div class="card-head"><h3>수강 일정</h3></div><div class="card-body">
+        ${miniPlan(mine)}
         ${mine.length ? `<div class="list">${sortBy(mine, c => c.startDate || '').map(c => { const t = today(); const st = classEnded(c) ? ['', '종료'] : (c.startDate || '') > t ? ['amber', '개강 예정 ' + dday(c.startDate)] : ['green', '수강 중']; return `<a class="li" href="#/classes/${c.id}"><span class="pill ${st[0]}">${st[1]}</span><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${classPeriod(c)} · ${classTime(c)}${c.room ? ' · ' + esc(c.room) : ''}</div>${c.note ? `<div class="s">${esc(c.note)}</div>` : ''}</div></a>`; }).join('')}</div>` : '<div class="faint">연결된 수업이 없어요. 왼쪽에서 체크하세요.</div>'}
       </div></section>
       <section class="card" style="grid-column:1/-1"><div class="card-head"><h3>집에서 학습 계획</h3><span class="faint">학생 화면 달력에 '집에서 학습'으로 표시돼요 (공휴일 제외 회차 자동 계산)</span></div><div class="card-body">
@@ -817,17 +818,28 @@
     const pats = U.weekPatterns(c.note), mon = a => a.slice().sort((x, y) => (x + 6) % 7 - (y + 6) % 7).map(d => DAYS[d]).join(', ');
     return pats ? pats.map(mon).join(' / ') : mon(c.days || []);
   };
+  // 시간대별 줄 × 날짜 순서 칸 (kind: true 면 주말 수업만, false 면 나머지)
+  function planSlots(list, kind) {
+    const weekend = c => (c.days || []).length > 0 && c.days.every(d => d === 0 || d === 6);
+    const m = {};
+    list.filter(c => weekend(c) === kind).forEach(c => { const k = `${c.start || ''}~${c.end || ''}`; (m[k] = m[k] || []).push(c); });
+    const keys = Object.keys(m).sort(), cols = U.planColumns(keys.map(k => m[k]));
+    return keys.map((k, i) => [k, cols[i]]);
+  }
+  // 학생 수업 탭용 작은 시간표 (끝난 수업은 뺌)
+  function miniPlan(list) {
+    const now = list.filter(c => !classEnded(c));
+    const blocks = [['평일', planSlots(now, false)], ['주말', planSlots(now, true)]].filter(b => b[1].length);
+    if (!blocks.length) return '';
+    const n = Math.max(...blocks.flatMap(b => b[1].map(x => x[1].length)));
+    const day = d => d ? `${+d.slice(5, 7)}.${+d.slice(8, 10)}` : '';
+    const cell = c => c ? `<td><a href="#/classes/${c.id}"><b>${esc(c.name)}</b><span>${day(c.startDate)}~${day(c.endDate)}</span><span>${esc(planDays(c))}</span></a></td>` : '<td></td>';
+    return `<div class="mini-plan" tabindex="0" role="region" aria-label="수강 시간표"><table>${blocks.map(([title, rows]) => rows.map(([k, cells], i) => `<tr>${i ? '' : `<th rowspan="${rows.length}">${title}</th>`}<th>${esc(k).replace('~', '<br>~')}</th>${Array.from({ length: n }, (_, j) => cell(cells[j])).join('')}</tr>`).join('')).join('')}</table></div>`;
+  }
   // 엑셀로도 그대로 열리게 스타일은 모두 인라인
   function planSheet() {
     const p = ui.plan, picked = sortBy(p.ids.map(planGet).filter(Boolean), c => c.startDate || '');
-    const weekend = c => (c.days || []).length && c.days.every(d => d === 0 || d === 6);
-    const slots = kind => {
-      const m = {};
-      picked.filter(c => weekend(c) === kind).forEach(c => { const k = `${c.start || ''}~${c.end || ''}`; (m[k] = m[k] || []).push(c); });
-      const keys = Object.keys(m).sort(), cols = U.planColumns(keys.map(k => m[k]));
-      return keys.map((k, i) => [k, cols[i]]);
-    };
-    const wk = slots(false), we = slots(true);
+    const wk = planSlots(picked, false), we = planSlots(picked, true);
     const n = Math.max(5, ...wk.concat(we).map(x => x[1].length));
     const bd = 'border:1px solid #999;', th = bd + 'background:#d9d9d9;font-weight:bold;text-align:center;vertical-align:middle;white-space:nowrap;padding:0 10px;';
     const cell = c => c ? `<td style="${bd}vertical-align:top;padding:6px 8px;width:175px;min-width:175px;font-size:12px;line-height:1.6"><b style="font-size:13px">${esc(c.name)}</b><br>개강 : ${c.startDate || ''}<br>종강 : ${c.endDate || ''}<br>요일 : ${esc(planDays(c))}<br>시간 : ${esc(c.start || '')} ~ ${esc(c.end || '')}${c.room || c.branch ? `<br>강의실 : ${esc([c.branch, c.room].filter(Boolean).join(' '))}` : ''}</td>` : `<td style="${bd}width:175px;min-width:175px"></td>`;
